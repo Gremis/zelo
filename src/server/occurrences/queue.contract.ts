@@ -39,7 +39,10 @@ export type QueueCard = {
 };
 
 export type PortfolioQueue = {
-  columns: Record<QueueStatus, { count: number; items: QueueCard[] }>;
+  columns: Record<
+    QueueStatus,
+    { count: number; items: QueueCard[]; nextCursor?: string | null }
+  >;
   openByPriority: Record<QueuePriority | "unclassified", number>;
 };
 
@@ -101,16 +104,35 @@ export function parsePortfolioQueue(value: unknown): PortfolioQueue {
     if (!Array.isArray(column.items)) throw new Error("Invalid queue column.");
     const items = column.items.map((item) => card(item, status));
     const total = integer(column.count);
-    if (total !== items.length) throw new Error("Incomplete queue column.");
-    result.columns[status] = { count: total, items };
+    if (total < items.length || total < 0)
+      throw new Error("Incomplete queue column.");
+    if (new Set(items.map((item) => item.id)).size !== items.length)
+      throw new Error("Duplicate queue cards.");
+    result.columns[status] = {
+      count: total,
+      items,
+      ...(column.nextCursor === undefined
+        ? {}
+        : { nextCursor: nullableString(column.nextCursor) }),
+    };
     if (status !== "completed")
       for (const item of items)
         expected[item.effectivePriority ?? "unclassified"] += 1;
   }
   for (const key of [...QUEUE_PRIORITIES, "unclassified"] as const) {
     result.openByPriority[key] = integer(totals[key]);
-    if (result.openByPriority[key] !== expected[key])
+    if (result.openByPriority[key] < expected[key])
       throw new Error("Inconsistent queue counts.");
   }
+  const openCount = QUEUE_STATUSES.filter(
+    (status) => status !== "completed",
+  ).reduce((total, status) => total + result.columns[status].count, 0);
+  if (
+    Object.values(result.openByPriority).reduce(
+      (total, count) => total + count,
+      0,
+    ) !== openCount
+  )
+    throw new Error("Inconsistent queue totals.");
   return result;
 }

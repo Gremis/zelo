@@ -88,54 +88,6 @@ const priorities: Record<
   },
 };
 
-function Report({ text }: { text: string }) {
-  const id = useId();
-  const element = useRef<HTMLHeadingElement>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [clipped, setClipped] = useState(false);
-  useEffect(() => {
-    const node = element.current;
-    if (!node || typeof ResizeObserver === "undefined") return;
-    let active = true;
-    const measure = () => {
-      if (active && !expanded)
-        setClipped(node.scrollHeight > node.clientHeight + 1);
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    void document.fonts?.ready.then(measure);
-    return () => {
-      active = false;
-      observer.disconnect();
-    };
-  }, [expanded, text]);
-  return (
-    <div>
-      <h3
-        ref={element}
-        id={id}
-        className={`text-sm leading-[1.45] font-semibold [overflow-wrap:anywhere] ${expanded ? "" : "line-clamp-2"}`}
-      >
-        {text}
-      </h3>
-      {clipped && (
-        <button
-          type="button"
-          aria-controls={id}
-          aria-expanded={expanded}
-          onClick={(event) => {
-            event.stopPropagation();
-            setExpanded(!expanded);
-          }}
-          className="mt-1 cursor-pointer text-xs font-medium text-[#0b5e58] underline underline-offset-2 hover:text-[#0f766e]"
-        >
-          {expanded ? "Recolher relato" : "Ler relato completo"}
-        </button>
-      )}
-    </div>
-  );
-}
-
 export function OccurrenceCard({
   item,
   onOpen,
@@ -185,7 +137,9 @@ export function OccurrenceCard({
         {item.condominium.name}
         {item.reporterUnitOrRole && <> · {item.reporterUnitOrRole}</>}
       </p>
-      <Report text={item.description} />
+      <h3 className="line-clamp-2 text-sm font-semibold [overflow-wrap:anywhere]">
+        {item.description}
+      </h3>
       {item.status === "new" && item.suggestionReason && (
         <p className="text-xs leading-[1.45] text-[#4b5563] [overflow-wrap:anywhere]">
           {item.suggestionReason}
@@ -230,10 +184,14 @@ export function OccurrenceCard({
 export function OccurrenceQueue({
   state,
   onOpenOccurrence,
+  onLoadMore,
+  pages = {},
   detail,
 }: {
   state: QueuePresentation;
   onOpenOccurrence?: (id: string) => void;
+  onLoadMore?: (status: QueueStatus) => void;
+  pages?: Partial<Record<QueueStatus, "loading" | "error">>;
   detail?: {
     id: string;
     onClose: () => void;
@@ -459,6 +417,26 @@ export function OccurrenceQueue({
                     aria-hidden="true"
                     className="h-32 rounded-[10px] border border-[#e5e7eb] bg-white motion-safe:animate-pulse"
                   />
+                )}
+                {pages[status] === "error" && (
+                  <p role="alert" className="text-sm text-[#b42318]">
+                    Não foi possível carregar mais ocorrências. Tente novamente.
+                  </p>
+                )}
+                {data?.columns[status].nextCursor && onLoadMore && (
+                  <button
+                    type="button"
+                    disabled={pages[status] === "loading"}
+                    onClick={() => onLoadMore(status)}
+                    className="cursor-pointer rounded-lg border border-[#d0d5dd] bg-white px-3 py-2 text-sm font-semibold disabled:cursor-wait disabled:opacity-60"
+                  >
+                    {pages[status] === "loading"
+                      ? "Carregando…"
+                      : pages[status] === "error"
+                        ? "Tentar novamente"
+                        : "Carregar mais"}{" "}
+                    <span className="sr-only">em {title}</span>
+                  </button>
                 )}
               </section>
             ))}

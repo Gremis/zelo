@@ -635,7 +635,7 @@ export type Database = {
         Returns: Json;
       };
       portfolio_occurrence_queue: {
-        Args: Record<PropertyKey, never>;
+        Args: { after_cursor?: Json; target_status?: string };
         Returns: Json;
       };
       prepare_account_demo: {

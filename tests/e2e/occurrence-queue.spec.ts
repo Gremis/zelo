@@ -175,7 +175,7 @@ for (const width of [
   });
 }
 
-test("long content expands with the keyboard, preserves reasons and reflows at 200%", async ({
+test("long summaries remain compact, preserve reasons and reflow at 200%", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -189,16 +189,9 @@ test("long content expands with the keyboard, preserves reasons and reflows at 2
   }));
   expect(collapsed.height).toBeLessThanOrEqual(collapsed.line * 2 + 1);
   expect(collapsed.full).toBeGreaterThan(collapsed.height);
-  const expand = article.getByRole("button", { name: "Ler relato completo" });
-  await expand.focus();
-  await page.keyboard.press("Enter");
   await expect(
-    article.getByRole("button", { name: "Recolher relato" }),
-  ).toHaveAttribute("aria-expanded", "true");
-  expect(await report.evaluate((node) => node.clientHeight)).toBeGreaterThan(
-    collapsed.height,
-  );
-  await article.getByRole("button", { name: "Recolher relato" }).click();
+    article.getByRole("button", { name: "Ler relato completo" }),
+  ).toHaveCount(0);
   await page.evaluate(() => {
     document.body.style.zoom = "2";
   });
@@ -284,17 +277,13 @@ test("connected empty portfolio uses only the API response", async ({
   await expect(page.getByRole("article")).toHaveCount(0);
 });
 
-test("compact cards retain demo identification, accessible full dates and complete reports", async ({
+test("compact cards retain accessible full dates and concise reports", async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date("2026-11-23T15:00:00Z"));
   await page.setViewportSize({ width: 1728, height: 900 });
   await mount(page);
   const card = page.getByRole("article").first();
-  await expect(card.getByText("Demo", { exact: true })).toBeVisible();
-  await expect(
-    card.getByText("Dados de demonstração", { exact: true }),
-  ).toBeAttached();
   await expect(
     card.getByText("Hall sintético do quinto andar", { exact: true }),
   ).toHaveCount(0);
@@ -355,10 +344,9 @@ test("mobile long cards and zero counts fit without horizontal scrolling", async
   await page.setViewportSize({ width: 360, height: 900 });
   await mount(page, "stress");
   await expect(page.getByRole("article")).toHaveCount(4);
-  await page
-    .getByRole("button", { name: "Ler relato completo" })
-    .first()
-    .click();
+  await expect(
+    page.getByRole("button", { name: "Ler relato completo" }),
+  ).toHaveCount(0);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -629,4 +617,46 @@ test("mobile detail preserves the selected delegated tab after closing and resiz
   await expect(selected).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("article")).toHaveCount(1);
   expect(requests).toBe(1);
+});
+
+test("each column loads a bounded next page and retries without discarding cards", async ({
+  page,
+}) => {
+  const initial = queueFixture("all");
+  const card = initial.columns.new.items[0];
+  initial.columns.new.count += 1;
+  initial.openByPriority.urgent += 1;
+  initial.columns.new.nextCursor = "next-new";
+  const next = structuredClone(initial);
+  next.columns.new.items = [{ ...card, id: "next-card", number: 9999 }];
+  next.columns.new.nextCursor = null;
+  let attempts = 0;
+  await page.route("**/api/occurrences/queue*", (route) => {
+    const url = new URL(route.request().url());
+    if (!url.search) return route.fulfill({ json: initial });
+    expect(url.searchParams.get("status")).toBe("new");
+    expect(url.searchParams.get("cursor")).toBe("next-new");
+    attempts += 1;
+    return attempts === 1
+      ? route.fulfill({ status: 503, json: { error: "Unavailable" } })
+      : route.fulfill({ json: next });
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await mount(page, "connected");
+  await expect(page.getByRole("article")).toHaveCount(7);
+  await page
+    .getByRole("button", { name: "Carregar mais em Novo", exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Não foi possível carregar mais",
+  );
+  await expect(page.getByRole("article")).toHaveCount(7);
+  await page
+    .getByRole("button", { name: "Tentar novamente em Novo", exact: true })
+    .click();
+  await expect(page.getByRole("article")).toHaveCount(8);
+  await expect(page.getByLabel("5 em Novo", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Carregar mais em Novo", exact: true }),
+  ).toHaveCount(0);
 });
