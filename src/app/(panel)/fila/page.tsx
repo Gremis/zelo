@@ -3,7 +3,6 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { panelAccess } from "@/server/auth/panel-access";
-import { accountDemoEnabled } from "@/server/demo/prepare";
 import { ConnectedOccurrenceQueue } from "@/components/occurrence-queue-connected";
 import { PanelSessionBoundary } from "@/components/panel-data";
 import { ConfirmationNotice } from "@/components/confirmation-notice";
@@ -38,7 +37,7 @@ async function ProtectedQueue() {
     <PanelSessionBoundary sessionKey={access.sessionKey}>
       <ConfirmationNotice />
       <SignupFirstSteps />
-      <ConnectedOccurrenceQueue prepareDemo={accountDemoEnabled()} />
+      <ConnectedOccurrenceQueue />
     </PanelSessionBoundary>
   );
 }

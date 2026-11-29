@@ -117,15 +117,6 @@ export function OccurrenceCard({
             sugerida
           </span>
         )}
-        {item.isDemo && (
-          <span
-            title="Dados de demonstração"
-            className="rounded border border-[#e5e7eb] px-1 text-[10px] leading-4 font-medium text-[#6b7280]"
-          >
-            <span aria-hidden="true">Demo</span>
-            <span className="sr-only">Dados de demonstração</span>
-          </span>
-        )}
         <span
           id={id}
           className="ml-auto font-mono text-[11.5px] font-medium text-[#6b7280]"

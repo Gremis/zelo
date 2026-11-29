@@ -17,11 +17,7 @@ type LoadState =
   | { status: "success"; data: PortfolioQueue }
   | { status: "error"; message?: string };
 
-export function ConnectedOccurrenceQueue({
-  prepareDemo = false,
-}: {
-  prepareDemo?: boolean;
-}) {
+export function ConnectedOccurrenceQueue() {
   const router = useRouter();
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -126,33 +122,6 @@ export function ConnectedOccurrenceQueue({
     async function load() {
       setState({ status: "loading" });
       try {
-        if (prepareDemo) {
-          const response = await fetch("/api/demo/prepare", {
-            method: "POST",
-            credentials: "same-origin",
-            cache: "no-store",
-            signal: AbortSignal.any([
-              controller.signal,
-              AbortSignal.timeout(60_000),
-            ]),
-          });
-          if (!response.ok)
-            throw new QueueLoadError(
-              response.status === 401
-                ? 401
-                : response.status === 403
-                  ? 403
-                  : 503,
-            );
-          const preparation: unknown = await response.json();
-          if (
-            !preparation ||
-            typeof preparation !== "object" ||
-            !("status" in preparation) ||
-            !["ready", "disabled"].includes(String(preparation.status))
-          )
-            throw new QueueLoadError(503);
-        }
         const data = await loadOccurrenceQueue(controller.signal);
         if (active) setState({ status: "success", data });
       } catch (error) {
@@ -175,7 +144,7 @@ export function ConnectedOccurrenceQueue({
       active = false;
       controller.abort();
     };
-  }, [attempt, router, prepareDemo]);
+  }, [attempt, router]);
 
   return (
     <OccurrenceQueue

@@ -158,21 +158,6 @@ test("server-safe dates retain an absolute value until the browser clock is avai
   expect(formatQueueDate("2026-11-23T01:05:00Z")).toBe("22/11/2026 22:05");
 });
 
-test("labels demo cards from explicit backend metadata", () => {
-  const item = { ...queueFixture().columns.new.items[0], isDemo: true };
-  render(<OccurrenceCard item={item} />);
-  expect(screen.getByText("Dados de demonstração")).toBeInTheDocument();
-  expect(screen.getByText("Demo")).toBeVisible();
-  expect(screen.queryByText(item.location!)).not.toBeInTheDocument();
-  expect(item.location).toBe("Hall sintético do quinto andar");
-  const time = screen.getByLabelText("22/11/2026, 09:05 — Horário de Brasília");
-  expect(time).toHaveAttribute("datetime", item.registeredAt);
-  expect(time).toHaveAttribute(
-    "title",
-    "22/11/2026, 09:05 — Horário de Brasília",
-  );
-});
-
 test("relative dates update across midnight without reloading the queue", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-11-23T02:59:30Z"));

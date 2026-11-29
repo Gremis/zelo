@@ -25,8 +25,7 @@ function identity(dismissed: string | null = null, count = 0) {
   };
   const condos = {
     select: vi.fn().mockReturnThis(),
-    eq: vi.fn().mockReturnThis(),
-    is: vi.fn().mockResolvedValue({ count, error: null }),
+    eq: vi.fn().mockResolvedValue({ count, error: null }),
   };
   vi.mocked(confirmedIdentity).mockResolvedValue({
     user: { id: "synthetic" },

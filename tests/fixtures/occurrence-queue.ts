@@ -45,7 +45,6 @@ export function queueFixture(
 ): PortfolioQueue {
   const items = [
     fixture(7704, {
-      isDemo: true,
       description:
         "Relato sintético: cheiro de gás no hall do quinto andar, próximo ao acesso do salão.",
       location: "Hall sintético do quinto andar",
