@@ -14,14 +14,11 @@
     "test:watch": "vitest",
     "eval:classificacao": "vitest run --config vitest.eval.config.mts",
     "test:db:priority": "vitest run --config vitest.db.config.mts tests/db/rule-priority.integration.test.ts",
-    "test:db:account-demo": "vitest run --config vitest.db.config.mts tests/db/account-demo.integration.test.ts",
-    "test:db:demo": "vitest run --config vitest.db.config.mts tests/db/demo-occurrences.integration.test.ts",
     "test:db:queue": "vitest run --config vitest.db.config.mts tests/db/queue.integration.test.ts",
     "test:db:uploads": "vitest run --config vitest.db.config.mts tests/db/uploads.integration.test.ts",
     "test:db": "SUPABASE_TELEMETRY_DISABLED=1 supabase test db --local --network-id zelo-local-loopback supabase/tests/database",
     "test:e2e": "npm run build && playwright test",
     "test:e2e:ui": "npm run build && playwright test --ui",
-    "db:demo": "node --experimental-transform-types --conditions=react-server scripts/db-demo.mjs",
     "db:start": "node scripts/db-start.mjs",
     "db:stop": "supabase stop --project-id zelo-local",
     "db:status": "supabase status",
@@ -31,7 +28,11 @@
     "db:smtp:check": "node scripts/db-smtp.mjs check",
     "db:smtp:start": "node scripts/db-smtp.mjs start",
     "db:smtp:restore": "node scripts/db-smtp.mjs restore",
-    "test:db:concurrency": "node tests/db/occurrences-concurrency.mjs"
+    "test:db:concurrency": "node tests/db/occurrences-concurrency.mjs",
+    "db:check-migrations": "node scripts/check-migrations.mjs",
+    "db:validate": "node scripts/validate-database.mjs",
+    "db:validate:cleanup": "node scripts/validate-database.mjs --cleanup",
+    "verify": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run db:validate && npm audit --omit=dev && npm run test:e2e"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

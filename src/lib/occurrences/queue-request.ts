@@ -7,10 +7,16 @@ export class QueueLoadError extends Error {
   }
 }
 
-export async function loadOccurrenceQueue(signal?: AbortSignal) {
+export async function loadOccurrenceQueue(
+  signal?: AbortSignal,
+  page?: { status: string; cursor: string },
+) {
   try {
     const timeout = AbortSignal.timeout(15_000);
-    const response = await fetch("/api/occurrences/queue", {
+    const query = page
+      ? `?${new URLSearchParams({ status: page.status, cursor: page.cursor })}`
+      : "";
+    const response = await fetch(`/api/occurrences/queue${query}`, {
       method: "GET",
       credentials: "same-origin",
       cache: "no-store",

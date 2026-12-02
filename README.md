@@ -1,10 +1,12 @@
 # Zelo
 
-Condominium occurrence management built with Next.js, React, TypeScript, Tailwind CSS and Supabase.
+Condominium occurrence management with Next.js, React, TypeScript and Supabase.
 
-## Local setup
+## First local run
 
-Use Node.js 24 (version pinned in `.nvmrc`), npm and Docker Desktop. Before starting Supabase, configure Docker Desktop port binding to **Localhost by default** and check that the project ports (54320–54324) are available.
+Install Git, Node.js 24 using `.nvmrc`, npm and Docker Desktop. Configure Docker Desktop to publish ports to **Localhost by default**. Keep project ports 54320–54324 available.
+
+From the cloned repository:
 
 ```bash
 nvm install
@@ -15,57 +17,73 @@ npm run db:start
 npm run db:status
 ```
 
-Fill `.env.local` with the local Supabase keys reported by `db:status`. Keep the service-role key server-only; only the API URL and anon key belong in public Supabase variables. Never commit credentials or share status output.
-
-Verify that this project's published Docker ports bind only to `127.0.0.1` or `[::1]` before continuing.
+Fill `.env.local` using the environment reference below. Replace the Supabase key placeholders with values from the local `db:status`, not a shared project. Never commit environment files or share status output.
 
 ```bash
 npm run dev
 ```
 
-Open http://localhost:3000. Set `PUBLIC_APP_ORIGIN` in `.env.local` to the origin used by the application.
+Open http://localhost:3000 and set `PUBLIC_APP_ORIGIN` to that address for development. Local confirmation emails are available at http://127.0.0.1:54324. Verify published Docker ports use `127.0.0.1` or `[::1]`. New accounts start without demonstration condominiums or occurrences.
 
-## Essential commands
+## Local environment reference
 
-| Command            | Purpose                                            |
-| ------------------ | -------------------------------------------------- |
-| `npm run dev`      | Start development.                                 |
-| `npm run build`    | Build for production.                              |
-| `npm start`        | Serve the production build.                        |
-| `npm run db:stop`  | Stop the local database stack, preserving data.    |
-| `npm run db:types` | Regenerate types from the running local database.  |
-| `npm run db:reset` | Delete local data and reapply migrations and seed. |
+Copy `.env.example` once; do not overwrite an existing `.env.local` when updating the project. Restart `npm run dev` after changing variables.
 
-Keep schema changes in new files under `supabase/migrations`; never edit applied migrations. Database scripts target the local stack.
+| Variable                          | Local value or source                                                                                                                                                                                            |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`        | Required: `http://127.0.0.1:54321` for the default local stack.                                                                                                                                                  |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`   | Required: local `anon` key from `npm run db:status`; browser-safe public key.                                                                                                                                    |
+| `SUPABASE_SERVICE_ROLE_KEY`       | Required for server-side confirmation and uploads: local `service_role` key from `db:status`. Keep server-only.                                                                                                  |
+| `PUBLIC_APP_ORIGIN`               | Required: the exact app origin, without a path. Use `http://localhost:3000` with `npm run dev`, or `http://127.0.0.1:3100` for the production browser-test server.                                               |
+| `NEXT_PUBLIC_APP_ENV`             | Keep `local` for local development.                                                                                                                                                                              |
+| `IA_PROVIDER`                     | Optional: `gemini` (default) or `groq`. Set only the selected provider's key below.                                                                                                                              |
+| `GEMINI_API_KEY` / `GROQ_API_KEY` | Optional for AI: create a development key in [Google AI Studio](https://aistudio.google.com/apikey) or [Groq Console](https://console.groq.com), matching `IA_PROVIDER`. Leave blank for the risk-rule fallback. |
+| `CRON_SECRET`                     | Optional for ordinary browsing and registration; required to call `/api/internal/attachments/cleanup` with `Authorization: Bearer <secret>`. Generate a separate random local value.                             |
 
-## Validation
+AI keys and `CRON_SECRET` must never have a `NEXT_PUBLIC_` prefix. The public resident form uses AI when configured; manager registration currently uses risk rules. Advanced AI overrides are `IA_MODEL`, `IA_BASE_URL` and `IA_TIMEOUT_MS` (default `8000`). Leave model and base URL unset to use the selected provider's defaults; do not set them to empty strings.
+
+To generate a local `CRON_SECRET`, run the following command and copy its output into `.env.local` only:
 
 ```bash
-npm run format
-npm run format:check
-npm run lint
-npm run typecheck
-npm test
-npm run build
-npm audit --omit=dev
-npx playwright install chromium
-npm run test:e2e
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-Unit tests live in `tests/unit`; browser tests live in `tests/e2e`. Playwright builds production code and requires port 3100 to be free. Tests that require local services use explicit opt-ins defined in their test files. A fresh build requires access to Google Fonts.
+Keep `NEXT_PUBLIC_REGISTRATION_DEMO=disabled`, `NEXT_PUBLIC_REGISTRATION_DEMO_SCENARIO=standard` and `NEXT_PUBLIC_FIRST_STEPS_MOCK=disabled` for real local flows. These optional UI test switches are separate from the removed occurrence demonstrations. `ACCOUNT_DEMO_ENABLED` is no longer needed.
 
-## Delivery
+The default local email viewer needs no SMTP credentials. Custom SMTP is optional and uses a separate ignored `.env.smtp.local`, following `supabase/smtp.env.example`. Disabled Apple and Twilio integrations need no keys. Vercel tokens, remote database passwords and GitHub deployment secrets are not required locally or by `db:validate`.
 
-Open pull requests to `develop`; promote releases through reviewed pull requests from `develop` to `main`. GitHub Actions validates changes and deploys successful pushes to those branches to their respective environments. Repository conventions are in `AGENTS.md`.
+## Daily development
 
-## Canonical migration coordination
+Create task branches from an updated `develop`. After pulling database changes, inspect local migration history before applying reviewed pending migrations:
 
-This branch preserves the sixteen migrations already recorded in development and production, through `20261122152000`, exactly as in develop commit `b591c8af0a781994ddda74dac06b6d005e57b33f`. Missing baseline files are synchronized without changing the published definitions.
+```bash
+npx --no-install supabase migration up --local
+npm run db:types
+```
 
-Canonical dependency identities are `20261124120000_create_funcionarios`, `20261124120500_employee_role_seed_backfill`, `20261124121000_public_registration_attempts` and `20261124130000_create_funcionario_rpc`. The employee base is the unchanged ORI-49 definition; the additive seed migration preserves ORI-50 backfill and role-activation behavior. Each branch includes only its applicable dependencies. Do not reintroduce the old employee versions `20261120120000`/`20261120130000` or registration attempts at the employee version.
+Stop if the local history differs from the repository; do not automatically repair it or reset data to bypass errors. Keep applied migrations unchanged and add new files for schema changes.
 
-Uploads retain `20261124160000`. Resident lookup uses `20261126130000`; the original detail migration remains `20261124170000`, with `20261126140000` restoring tracking and workflow fields after workflow migrations. ORI-71 uses `20261126170000` and a separate AI registration RPC, preserving the existing nine-argument rules registration contract and callers.
+| Command                       | Purpose                                                                                                       |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `npm run db:start`            | Start the project-local stack.                                                                                |
+| `npm run db:stop`             | Stop it while preserving local data.                                                                          |
+| `npm run db:types`            | Generate types from the running local database.                                                               |
+| `npm test`                    | Run unit tests.                                                                                               |
+| `npm run db:validate`         | Check migration history, upgrade, data preservation, fresh installation and SQL tests in disposable Supabase. |
+| `npm run db:validate:cleanup` | Retry cleanup after an interrupted disposable validation.                                                     |
+| `npm run test:e2e`            | Build production code and run browser tests on port 3100.                                                     |
 
-Coordination order: #32 → #33; #35 → #36 → #37 and #39 → #40 → #41 → #42 follow #33; #43 follows those chains and #38; #44 follows #43; #49 carries the workflow schema prerequisites and final detail compatibility. The #45 → #46 → #47 → #48 AI stack carries the immutable develop baseline. ORI-104 code and migrations `26150000`/`26160000` are deliberately excluded from these publications.
+`db:validate` uses separate temporary files, project IDs, ports and Docker resources. It does not reset your development database or use remote credentials. Its default comparison is `origin/develop`; fetch the destination branch first, or use `npm run db:validate -- --base=<commit-or-ref>`. Tests for new schema changes should add relevant synthetic data and preservation assertions under `tests/db/migrations` and SQL coverage under `supabase/tests/database`.
 
-Existing local databases with legacy migration identities must not be reset, repaired or pushed to automatically. Disposable database validation covers fresh installation and upgrade from the sixteen-migration baseline. Actual development/production schema inspection in read-only mode and a separate dry-run for each destination remain necessary before any future remote application. These branch updates do not merge PRs or deploy.
+## Before opening a pull request
+
+```bash
+git fetch origin develop
+npx playwright install chromium
+npm run format
+npm run verify
+```
+
+`verify` runs formatting checks, lint, typecheck, unit tests, disposable database validation, the production dependency audit, and browser tests. Docker must be running, port 3100 must be free, and the build needs access to Google Fonts. SQL validation may download Supabase images on its first run.
+
+Open a PR to `develop` and wait for `Quality`. PRs and manual CI runs do not deploy. Successful pushes to the configured permanent branches trigger the deployment pipeline. Never apply remote SQL manually to bypass migration failures. Remote history/schema checks and deployment dry-runs remain separate from disposable validation. See `AGENTS.md` for repository and release conventions.

@@ -169,7 +169,7 @@ beforeAll(async () => {
       value === null ? "null" : `'${value}'`;
     sql(`insert into public.occurrences(id,condominium_id,origin,channel,description,status,location,reporter_name,reporter_phone,reporter_unit_or_role,internal_note,
       suggested_priority,suggestion_source,suggestion_reason,suggestion_at,final_priority,priority_decided_at,decided_priority,decided_suggested_priority,registered_at,completed_at)
-      values ('${ids[index]}','${condos[condominium]}','public_form','web','Synthetic queue report ${index}','${status}',${priority ? "'Synthetic hall'" : "null"},'Synthetic reporter','11900000000','Synthetic unit','Sensitive internal note',
+      values ('${ids[index]}','${condos[condominium]}','public_form','web','${index === 0 ? "Synthetic long report ".repeat(100) : `Synthetic queue report ${index}`}','${status}',${priority ? "'Synthetic hall'" : "null"},'Synthetic reporter','11900000000','Synthetic unit','Sensitive internal note',
       ${literal(priority)},${priority ? "'rules'" : "null"},${priority ? "'Synthetic persisted reason'" : "null"},${priority ? "'2026-01-01'" : "null"},${literal(final)},${final ? "'2026-01-06'" : "null"},${literal(final)},${final ? literal(priority) : "null"},'${registered}',${literal(completed)});`);
   }
   sql(`insert into public.occurrences(condominium_id,origin,channel,description,status,registered_at,suggested_priority,suggestion_source,suggestion_reason,suggestion_at)
@@ -190,7 +190,7 @@ afterAll(async () => {
   }
 });
 
-test("real HTTP and session RPC return all portfolio condominiums and all 1016 rows without truncation", async () => {
+test("real HTTP and session RPC bound cards while counting all 1016 portfolio rows", async () => {
   const result = await queue();
   expect(result.columns.new.count).toBe(7);
   expect(result.columns.in_progress.count).toBe(1006);
@@ -198,7 +198,7 @@ test("real HTTP and session RPC return all portfolio condominiums and all 1016 r
   expect(result.columns.completed.count).toBe(2);
   expect(
     Object.values(result.columns).flatMap(({ items }) => items),
-  ).toHaveLength(1016);
+  ).toHaveLength(30);
   expect(result.openByPriority).toEqual({
     urgent: 5,
     normal: 2,
@@ -363,4 +363,77 @@ test("unconfirmed and revoked real sessions cannot read via HTTP or direct RPC",
   expect(
     (await account.client.rpc("portfolio_occurrence_queue")).error?.code,
   ).toBe("28000");
+});
+
+test("keyset pages traverse ties without duplicates while preserving totals", async () => {
+  const initial = await queue();
+  const collected = [...initial.columns.in_progress.items];
+  let cursor = initial.columns.in_progress.nextCursor;
+  while (cursor) {
+    const params = new URLSearchParams({ status: "in_progress", cursor });
+    const response = await fetch(`${origin}/api/occurrences/queue?${params}`, {
+      headers: { cookie: accounts[0].cookie },
+    });
+    expect(response.status).toBe(200);
+    const result = parsePortfolioQueue(await response.json());
+    expect(result.columns.in_progress.items.length).toBeLessThanOrEqual(20);
+    expect(result.columns.new.items).toEqual([]);
+    expect(result.openByPriority).toEqual(initial.openByPriority);
+    expect(result.columns.in_progress.count).toBe(1006);
+    collected.push(...result.columns.in_progress.items);
+    cursor = result.columns.in_progress.nextCursor;
+  }
+  expect(collected).toHaveLength(1006);
+  expect(new Set(collected.map(({ id }) => id)).size).toBe(1006);
+  expect(collected.map(({ number }) => number)).toEqual(
+    [...collected]
+      .sort((a, b) => a.number - b.number)
+      .map(({ number }) => number),
+  );
+});
+
+test("queue summaries are bounded and full reports remain in the detail endpoint", async () => {
+  const full = "Synthetic long report ".repeat(100);
+  const card = (await queue()).columns.new.items.find(
+    ({ id }) => id === ids[0],
+  );
+  expect(card?.description).toBe(`${full.slice(0, 240)}…`);
+  const response = await fetch(`${origin}/api/occurrences/${ids[0]}`, {
+    headers: { cookie: accounts[0].cookie },
+  });
+  expect(response.status).toBe(200);
+  expect((await response.json()).description).toBe(full);
+});
+
+test("completed history paginates newest first with stable completion-time ties", async () => {
+  const condominium = randomUUID();
+  condos.push(condominium);
+  sql(`insert into public.condominiums(id,manager_id,name,address) values ('${condominium}','${accounts[2].id}','Synthetic completion portfolio','Synthetic address');
+    insert into public.occurrences(condominium_id,origin,channel,description,status,registered_at,completed_at)
+    select '${condominium}','manager_panel','phone','Synthetic completion '||s,'completed','2026-01-01',
+      '2026-04-01'::timestamptz + (s/5)*interval '1 minute' from generate_series(1,45) s;`);
+  const initial = await queue(2);
+  expect(initial.columns.completed.count).toBe(45);
+  expect(initial.columns.completed.items).toHaveLength(20);
+  const collected = initial.columns.completed.items.map(({ id }) => id);
+  let cursor = initial.columns.completed.nextCursor;
+  while (cursor) {
+    const params = new URLSearchParams({ status: "completed", cursor });
+    const response = await fetch(`${origin}/api/occurrences/queue?${params}`, {
+      headers: { cookie: accounts[2].cookie },
+    });
+    expect(response.status).toBe(200);
+    const result = parsePortfolioQueue(await response.json());
+    expect(result.columns.completed.count).toBe(45);
+    expect(result.columns.completed.items.length).toBeLessThanOrEqual(20);
+    collected.push(...result.columns.completed.items.map(({ id }) => id));
+    cursor = result.columns.completed.nextCursor;
+  }
+  const expected = JSON.parse(
+    sql(
+      `select json_agg(id order by completed_at desc,number,id) from public.occurrences where condominium_id='${condominium}';`,
+    ),
+  );
+  expect(collected).toEqual(expected);
+  expect(new Set(collected).size).toBe(45);
 });

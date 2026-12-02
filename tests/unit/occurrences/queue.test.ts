@@ -59,9 +59,12 @@ beforeEach(() => {
   rpc.mockResolvedValue({ data: empty(), error: null });
 });
 
-test("reads exactly one parameterless RPC through the supplied session client", async () => {
+test("reads one bounded RPC through the supplied session client", async () => {
   expect(await loadPortfolioQueue({ rpc })).toEqual(empty());
-  expect(rpc).toHaveBeenCalledExactlyOnceWith("portfolio_occurrence_queue");
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("portfolio_occurrence_queue", {
+    target_status: null,
+    after_cursor: null,
+  });
 });
 
 test("keeps final priority, original suggestion and explicitly unclassified legacy rows", () => {
@@ -98,7 +101,10 @@ test.each([
   {},
   { ...empty(), columns: {} },
   { ...empty(), openByPriority: { urgent: -1 } },
-  { ...empty(), columns: { ...empty().columns, new: { count: 1, items: [] } } },
+  {
+    ...empty(),
+    columns: { ...empty().columns, new: { count: -1, items: [] } },
+  },
   {
     ...filled(),
     openByPriority: { urgent: 1, normal: 0, low: 0, unclassified: 0 },
@@ -185,4 +191,45 @@ test("infrastructure and invalid payloads yield a sanitized 503", async () => {
   );
   expect(response.status).toBe(503);
   expect(JSON.stringify(await response.json())).not.toContain("secret");
+});
+
+test("accepts bounded pages with independent portfolio totals", () => {
+  const data = filled();
+  data.columns.new.count = 23;
+  data.columns.new.nextCursor = "next";
+  data.openByPriority.low = 23;
+  expect(parsePortfolioQueue(data).columns.new).toMatchObject({
+    count: 23,
+    nextCursor: "next",
+  });
+});
+
+test.each([
+  "?status=invalid",
+  "?cursor={}",
+  "?status=new&cursor=broken",
+  "?status=new&status=completed",
+  "?status=new&cursor=%7B%7D",
+])("rejects invalid pagination parameters %s", async (query) => {
+  const response = await GET(
+    new Request(`http://localhost/api/occurrences/queue${query}`),
+  );
+  expect(response.status).toBe(400);
+  expect(rpc).not.toHaveBeenCalled();
+});
+
+test("passes a validated cursor using the authenticated session", async () => {
+  const cursor = { rank: 0, time: 12345, number: 1, id: card.id };
+  const query = new URLSearchParams({
+    status: "new",
+    cursor: JSON.stringify(cursor),
+  });
+  expect(
+    (await GET(new Request(`http://localhost/api/occurrences/queue?${query}`)))
+      .status,
+  ).toBe(200);
+  expect(rpc).toHaveBeenCalledWith("portfolio_occurrence_queue", {
+    target_status: "new",
+    after_cursor: cursor,
+  });
 });

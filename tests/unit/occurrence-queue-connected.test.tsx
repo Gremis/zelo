@@ -148,42 +148,6 @@ test("unmount aborts the request and ignores a late response", async () => {
   expect(screen.queryByRole("article")).not.toBeInTheDocument();
 });
 
-test("prepares through an authenticated POST before reading the queue and safely retries failures", async () => {
-  request
-    .mockResolvedValueOnce(new Response(null, { status: 503 }))
-    .mockResolvedValueOnce(Response.json({ status: "ready" }))
-    .mockResolvedValueOnce(Response.json(queueFixture("fixtures")));
-  render(<ConnectedOccurrenceQueue prepareDemo />);
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "retomar com segurança",
-  );
-  expect(request).toHaveBeenCalledTimes(1);
-  expect(request.mock.calls[0]).toMatchObject([
-    "/api/demo/prepare",
-    { method: "POST", credentials: "same-origin", cache: "no-store" },
-  ]);
-  fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-  expect(await screen.findAllByRole("article")).toHaveLength(4);
-  expect(request.mock.calls[1][0]).toBe("/api/demo/prepare");
-  expect(request.mock.calls[2][0]).toBe("/api/occurrences/queue");
-});
-
-test("unexpected ineligibility is visible and retry prepares and refreshes cards without a new login", async () => {
-  request
-    .mockResolvedValueOnce(Response.json({ status: "ineligible" }))
-    .mockResolvedValueOnce(Response.json({ status: "ready" }))
-    .mockResolvedValueOnce(Response.json(queueFixture("fixtures")));
-  render(<ConnectedOccurrenceQueue prepareDemo />);
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "retomar com segurança",
-  );
-  expect(screen.queryByRole("article")).not.toBeInTheDocument();
-  expect(request).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
-  expect(await screen.findAllByRole("article")).toHaveLength(4);
-  expect(router.replace).not.toHaveBeenCalled();
-});
-
 test("opening a card loads its detail and a priority change refreshes the queue without a loading flash", async () => {
   const queue = queueFixture("fixtures");
   const detail = occurrenceDetailFixture();
@@ -232,4 +196,41 @@ test("opening a card loads its detail and a priority change refreshes the queue 
   });
   expect(screen.getByRole("dialog")).toBeInTheDocument();
   expect(screen.getAllByRole("article")).toHaveLength(4);
+});
+
+test("loads more within one column, retains totals, removes duplicates and retries without losing cards", async () => {
+  const initial = queueFixture("fixtures");
+  const first = initial.columns.new.items[0];
+  initial.columns.new.count = 6;
+  initial.openByPriority[first.effectivePriority ?? "unclassified"] += 2;
+  initial.columns.new.nextCursor = "cursor-page-1";
+  const page = structuredClone(initial);
+  page.columns.new.items = [first, { ...first, id: "next-card", number: 999 }];
+  page.columns.new.nextCursor = null;
+  request
+    .mockResolvedValueOnce(Response.json(initial))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json(page));
+  render(<ConnectedOccurrenceQueue />);
+  await screen.findAllByRole("article");
+  const more = screen.getByRole("button", { name: "Carregar mais em Novo" });
+  const count = screen.getAllByRole("article").length;
+  fireEvent.click(more);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Não foi possível carregar mais",
+  );
+  expect(screen.getAllByRole("article")).toHaveLength(count);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Tentar novamente em Novo" }),
+  );
+  await waitFor(() =>
+    expect(screen.getAllByRole("article")).toHaveLength(count + 1),
+  );
+  expect(
+    screen.queryByRole("button", { name: "Carregar mais em Novo" }),
+  ).not.toBeInTheDocument();
+  expect(request.mock.calls[1][0]).toBe(
+    "/api/occurrences/queue?status=new&cursor=cursor-page-1",
+  );
+  expect(screen.getByLabelText("6 em Novo")).toBeVisible();
 });

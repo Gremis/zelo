@@ -330,10 +330,6 @@ test("employee persistence, portfolio isolation, failures and responsive keyboar
       .click();
     const queueResponse = await one.request.get("/api/occurrences/queue");
     expect(queueResponse.status()).toBe(200);
-    if (process.env.ACCOUNT_DEMO_ENABLED === "true")
-      await expect(
-        page.getByText("Dados de demonstração", { exact: true }),
-      ).toHaveCount(4);
     await page.getByRole("button", { name: "Abrir menu" }).click();
     await page.getByRole("link", { name: "Funcionários", exact: true }).click();
     await expect(page.getByText(body.nome, { exact: true })).toBeVisible();

@@ -17,18 +17,10 @@ for (const width of [360, 1440]) {
     await expect(
       page.getByRole("heading", { name: "Fila de ocorrências" }),
     ).toBeVisible();
-    if (process.env.ACCOUNT_DEMO_ENABLED === "true") {
-      await expect(
-        page.getByText("Dados de demonstração", { exact: true }),
-      ).toHaveCount(4);
-      const panel = await (await page.request.get("/api/panel")).json();
-      expect(panel.user.condominiumCount).toBe(0);
-      expect(panel.firstSteps.completed).toEqual([]);
-    } else {
-      await expect(
-        page.getByRole("heading", { name: "Nenhuma ocorrência por enquanto" }),
-      ).toBeVisible();
-    }
+    await expect(
+      page.getByRole("heading", { name: "Nenhuma ocorrência por enquanto" }),
+    ).toBeVisible();
+
     await expect(
       page.getByRole("heading", { name: "Primeiros passos" }),
     ).toHaveCount(0);

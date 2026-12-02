@@ -20,11 +20,7 @@ test("measures authenticated menu transitions in a production build", async ({
   const content = (target: keyof typeof destinations) =>
     target === "/fila"
       ? page.locator('[aria-label="Ocorrências abertas por prioridade"]')
-      : target === "/condominios"
-        ? page
-            .getByRole("article", { name: "Condomínio Sintético Demo A" })
-            .or(page.getByText(destinations[target][1]))
-        : page.getByText(destinations[target][1]);
+      : page.getByText(destinations[target][1]);
   await page.goto("/fila");
   await expect(content("/fila")).toBeVisible();
   await expect(page.getByTitle("Pessoa Sintética").first()).toBeVisible();
@@ -65,11 +61,7 @@ test("measures authenticated menu transitions in a production build", async ({
                     )
                   : document
                       .querySelector("main")
-                      ?.textContent?.includes(text) ||
-                    (target === "/condominios" &&
-                      document.querySelector(
-                        'article[aria-label="Condomínio Sintético Demo A"]',
-                      )));
+                      ?.textContent?.includes(text));
               if (!ready) return;
               observer.disconnect();
               requestAnimationFrame(() => {
